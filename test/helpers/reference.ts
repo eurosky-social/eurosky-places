@@ -26,6 +26,8 @@ export interface FixturePlace {
   importance?: number;
   // Other names (OpenStreetMap places only), e.g. { en: "Brandenburg Gate" }.
   names?: Record<string, string>;
+  // OpenStreetMap's opening_hours tag (OpenStreetMap places only).
+  openingHours?: string;
   // Only Meta vouches for its position (Overture places only).
   unconfirmed?: boolean;
 }
@@ -64,9 +66,18 @@ export async function loadFixtures(
     if (p.dataset === "openstreetmap.org") {
       // The way osm2pgsql delivers them; the build maps the category to its group.
       await pool.query(
-        `INSERT INTO ref_next.stage_osm_places (osm_type, osm_id, name, category, wikidata, names, geom)
-         VALUES ('N', $1, $2, $3, $4, $5, ST_SetSRID(ST_MakePoint($6, $7), 4326))`,
-        [Number(p.id), p.name, p.category ?? "tourism=attraction", p.wikidata ?? null, p.names ?? null, lng, lat],
+        `INSERT INTO ref_next.stage_osm_places (osm_type, osm_id, name, category, wikidata, names, opening_hours, geom)
+         VALUES ('N', $1, $2, $3, $4, $5, $6, ST_SetSRID(ST_MakePoint($7, $8), 4326))`,
+        [
+          Number(p.id),
+          p.name,
+          p.category ?? "tourism=attraction",
+          p.wikidata ?? null,
+          p.names ?? null,
+          p.openingHours ?? null,
+          lng,
+          lat,
+        ],
       );
       continue;
     }

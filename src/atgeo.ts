@@ -20,10 +20,13 @@ const URN = /^urn:atgeo:([^:]+):([^:]+):(.+)$/;
 // The data changes with a monthly load, and a lookup by ID says nothing about the asker.
 const CACHE = "public, max-age=3600";
 
+// opening_hours through to_jsonb, so a lookup also works on reference data loaded before
+// the column existed (until the next monthly load): there it is simply null.
 const PLACE_SQL = `
   SELECT origin, dataset, name, category, category_group, confidence, wikidata,
+         to_jsonb(p) ->> 'opening_hours' AS opening_hours,
          ST_Y(geog::geometry) AS lat, ST_X(geog::geometry) AS lng
-  FROM ref.places WHERE origin = $1`;
+  FROM ref.places p WHERE origin = $1`;
 
 // Every record from another source within the merge distance, nearest first: the
 // candidates suggestions compare a place with. Not search's twins query, which keeps the
@@ -61,6 +64,7 @@ interface PlaceRow {
   category_group: CategoryGroup;
   confidence: number | null;
   wikidata: string | null;
+  opening_hours?: string | null;
   lat: number;
   lng: number;
 }
@@ -135,6 +139,8 @@ function attributes(row: PlaceRow): Record<string, unknown> {
   }
   if (row.confidence !== null) out.confidence = row.confidence.toFixed(3);
   if (row.wikidata) out.wikidata = row.wikidata;
+  // Under its OpenStreetMap key, as the source's own attribute; other sources have no hours.
+  if (row.opening_hours) out.opening_hours = row.opening_hours;
   return out;
 }
 

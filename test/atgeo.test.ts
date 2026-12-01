@@ -10,6 +10,7 @@ import { box, loadFixtures } from "./helpers/reference.ts";
 const OSM = "urn:atgeo:openstreetmap.org:node:1";
 const FSQ = "urn:atgeo:foursquare.com:place:tor";
 const OVERTURE = "urn:atgeo:overturemaps.org:place:ov-1";
+const MUSEUM = "urn:atgeo:openstreetmap.org:node:2";
 const COUNTRY = "urn:atgeo:overturemaps.org:division:de";
 const REGION = "urn:atgeo:overturemaps.org:division:be";
 const DISTRICT = "urn:atgeo:overturemaps.org:division:xb";
@@ -51,6 +52,12 @@ test("loads fixtures", async () => {
       { dataset: "foursquare.com", id: "tor", name: "Brandenburger Tor", category: "Monument", group: "sights", north: 10, east: 0 },
       // Not the same place: other name, 2 km away.
       { dataset: "overturemaps.org", id: "ov-1", name: "Café Kreuzberg", category: "cafe", group: "food_drink", north: 2000, east: 0 },
+      // A museum with opening hours in OpenStreetMap, and its Foursquare twin 12 m away, 3 km south.
+      {
+        dataset: "openstreetmap.org", id: "2", name: "Pergamonmuseum", category: "tourism=museum", group: "culture",
+        north: -3000, east: 0, openingHours: "Tu-Su 10:00-18:00; Th 10:00-20:00; PH off",
+      },
+      { dataset: "foursquare.com", id: "pergamon", name: "Pergamonmuseum", category: "Museum", group: "culture", north: -3012, east: 0 },
     ],
     areas: [
       { id: "de", subtype: "country", name: "Testland", country: "DE", wkt: box(5, 47, 15, 55), wikidata: "Q183", population: 83_000_000 },
@@ -97,6 +104,14 @@ test("its twin in another source points back, and an unrelated place has none", 
   const cafe = (await getPlace(OVERTURE)).json().record;
   assert.deepEqual(cafe.attributes, { categories: { primary: "cafe" } });
   assert.equal(cafe.relations.sameAs, undefined);
+});
+
+test("opening hours come from OpenStreetMap, and a twin from another source points to them", async () => {
+  const museum = (await getPlace(MUSEUM)).json().record;
+  assert.deepEqual(museum.attributes, { tourism: "museum", opening_hours: "Tu-Su 10:00-18:00; Th 10:00-20:00; PH off" });
+  const twin = (await getPlace("urn:atgeo:foursquare.com:place:pergamon")).json().record;
+  assert.deepEqual(twin.attributes, { category: "Museum" });
+  assert.deepEqual(twin.relations.sameAs, [{ uri: MUSEUM, name: "Pergamonmuseum" }]);
 });
 
 test("an area comes back with the larger areas that contain it", async () => {
@@ -164,4 +179,13 @@ test("the same place is linked even behind a dozen closer records", async () => 
   assert.deepEqual(fromOsm.relations.sameAs, [{ uri: "urn:atgeo:foursquare.com:place:cactus", name: "Cactus Bar" }]);
   const fromFsq = (await getPlace("urn:atgeo:foursquare.com:place:cactus")).json().record;
   assert.deepEqual(fromFsq.relations.sameAs, [{ uri: "urn:atgeo:openstreetmap.org:node:7", name: "Cactus Bar" }]);
+});
+
+// After the last load: reference data from before the hours were kept has no such column,
+// and lookups go on working there until the next monthly load.
+test("data loaded before opening hours were kept still answers", async () => {
+  await pool.query("ALTER TABLE ref.places DROP COLUMN opening_hours");
+  const res = await getPlace("urn:atgeo:openstreetmap.org:node:7");
+  assert.equal(res.statusCode, 200, res.body);
+  assert.deepEqual(res.json().record.attributes, { amenity: "bar" });
 });

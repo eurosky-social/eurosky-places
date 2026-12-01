@@ -8,6 +8,7 @@
     <tag k="name" v="Zur Linde"/>
     <tag k="name:en" v="The Lime Tree"/>
     <tag k="wikidata" v="Q123"/>
+    <tag k="opening_hours" v=" Mo-Sa 11:00-23:00 "/>
   </node>
   <node id="2" version="1" lat="52.48700" lon="13.42480">
     <tag k="amenity" v="parking"/>
