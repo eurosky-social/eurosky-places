@@ -225,13 +225,18 @@ so ATGeo clients can use this service as a gazetteer. It answers `{uri, record}`
 
 - places: a `community.lexicon.location.geo` point (six decimals), the source's own
   attributes as far as the data keeps them (an OpenStreetMap tag, an Overture or Foursquare
-  category, Wikidata ID), other names as `variants`, the containing areas in
+  category, Wikidata ID, and OpenStreetMap's `opening_hours` as mapped, in its own syntax),
+  other names as `variants`, the containing areas in
   `relations.within` (broadest first) and the same place in other sources in
   `relations.sameAs`, found with the rules suggestions merge by;
 - areas (`urn:atgeo:overturemaps.org:division:…`): their representative point, subtype,
   country, population and Wikidata ID, `cityState: true` for a city that Overture files as
   a region (see [Districts and cities](#districts-and-cities)), and the larger areas that
   contain them. `relations.within` keeps Overture's types as they are (Berlin: `region`).
+
+Opening hours come only from OpenStreetMap: Foursquare's and Overture's open data have none.
+For a place from another source, look up its OpenStreetMap twin in `relations.sameAs`.
+Reference data loaded before the hours were kept answers without them until the next load.
 
 Unknown places get `400 {"error": "PlaceNotFound"}`, as from garganorn. Answers are public
 for an hour (`Cache-Control`) and open to web apps (`Access-Control-Allow-Origin: *`); the

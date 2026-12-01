@@ -57,15 +57,18 @@ test("osm2pgsql imports named places and streets, and skips the rest", { skip },
   await swapReference(pool, { sources: { osm: "fixture" }, bbox: null }, counts);
 
   const { rows } = await pool.query(
-    "SELECT origin, name, category, category_group, wikidata FROM ref.places ORDER BY origin",
+    "SELECT origin, name, category, category_group, wikidata, opening_hours FROM ref.places ORDER BY origin",
   );
+  const row = (origin: string, name: string, category: string, group: string, wikidata: string | null = null, hours: string | null = null) =>
+    ({ origin, name, category, category_group: group, wikidata, opening_hours: hours });
   assert.deepEqual(rows, [
-    { origin: osm("node", 1), name: "Zur Linde", category: "amenity=restaurant", category_group: "food_drink", wikidata: "Q123" },
-    { origin: osm("node", 4), name: "Hermannplatz", category: "railway=station", category_group: "transit", wikidata: null },
-    { origin: osm("node", 5), name: "Denkmal", category: "historic=memorial", category_group: "sights", wikidata: null },
-    { origin: osm("node", 6), name: "Bäckerei Hermann", category: "shop=bakery", category_group: "food_drink", wikidata: null },
-    { origin: osm("relation", 300), name: "Neuer See", category: "natural=water", category_group: "nature", wikidata: null },
-    { origin: osm("way", 100), name: "Körnerpark", category: "leisure=park", category_group: "nature", wikidata: null },
+    // The opening hours as mapped, without the spaces around them.
+    row(osm("node", 1), "Zur Linde", "amenity=restaurant", "food_drink", "Q123", "Mo-Sa 11:00-23:00"),
+    row(osm("node", 4), "Hermannplatz", "railway=station", "transit"),
+    row(osm("node", 5), "Denkmal", "historic=memorial", "sights"),
+    row(osm("node", 6), "Bäckerei Hermann", "shop=bakery", "food_drink"),
+    row(osm("relation", 300), "Neuer See", "natural=water", "nature"),
+    row(osm("way", 100), "Körnerpark", "leisure=park", "nature"),
   ]);
 
   const names = await pool.query("SELECT origin, kind, name FROM ref.place_names ORDER BY origin, kind");
@@ -123,7 +126,7 @@ test("the osmium filter keeps exactly what the style keeps", { skip }, async () 
   const snapshot = async () => ({
     places: (
       await pool.query(
-        `SELECT osm_type, osm_id, name, category, wikidata, names, ST_AsText(geom) AS geom
+        `SELECT osm_type, osm_id, name, category, wikidata, opening_hours, names, ST_AsText(geom) AS geom
          FROM ref_next.stage_osm_places ORDER BY osm_type, osm_id`,
       )
     ).rows,

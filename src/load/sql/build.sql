@@ -4,11 +4,12 @@
 
 -- OpenStreetMap places join the others. ref_next.category_group() is created by the load
 -- from the same rules DuckDB uses for the other sources (src/places/categories.ts).
-INSERT INTO ref_next.stage_places (dataset, collection, id, name, category, category_group, confidence, lon, lat, wikidata)
+INSERT INTO ref_next.stage_places (dataset, collection, id, name, category, category_group, confidence, lon, lat, wikidata,
+                                   opening_hours)
 SELECT 'openstreetmap.org',
        CASE osm_type WHEN 'N' THEN 'node' WHEN 'W' THEN 'way' ELSE 'relation' END,
        osm_id::text, name, category, ref_next.category_group(category), NULL,
-       ST_X(geom), ST_Y(geom), wikidata
+       ST_X(geom), ST_Y(geom), wikidata, opening_hours
 FROM ref_next.stage_osm_places;
 
 CREATE INDEX ON ref_next.stage_importance (wikidata);
@@ -23,16 +24,17 @@ CREATE TABLE ref_next.places (
   confidence      real,
   unconfirmed     boolean NOT NULL,   -- placed by its town alone (Meta only, no street): suggested only with a twin
   wikidata        text,               -- Wikidata ID (Q…), so far only from OpenStreetMap
+  opening_hours   text,               -- OpenStreetMap's opening_hours tag, as mapped; only OpenStreetMap has hours
   prominence      real NOT NULL,      -- Wikipedia importance 0–1 via wikidata, else 0
   cell            integer NOT NULL,   -- places_cell(lng, lat, 50): its ~2.2 km grid cell, for search
   geog            geography(Point, 4326) NOT NULL
 );
 
 INSERT INTO ref_next.places (origin, dataset, name, name_norm, category, category_group, confidence, unconfirmed,
-                             wikidata, prominence, cell, geog)
+                             wikidata, opening_hours, prominence, cell, geog)
 SELECT format('urn:atgeo:%s:%s:%s', s.dataset, s.collection, s.id),
        s.dataset, s.name, places_norm(s.name), s.category, s.category_group, s.confidence, s.unconfirmed, s.wikidata,
-       coalesce(i.importance, 0), places_cell(s.lon, s.lat, 50),
+       s.opening_hours, coalesce(i.importance, 0), places_cell(s.lon, s.lat, 50),
        ST_SetSRID(ST_MakePoint(s.lon, s.lat), 4326)::geography
 FROM ref_next.stage_places s
 LEFT JOIN ref_next.stage_importance i ON i.wikidata = s.wikidata

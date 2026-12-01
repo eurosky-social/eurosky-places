@@ -16,6 +16,7 @@ CREATE UNLOGGED TABLE ref_next.stage_places (
   lon             double precision NOT NULL,
   lat             double precision NOT NULL,
   wikidata        text,
+  opening_hours   text,               -- OpenStreetMap's opening_hours tag, as mapped
   -- Placed by its town alone, as far as we can tell (src/load/extract.ts): suggestions
   -- show it only next to a twin from another source.
   unconfirmed     boolean NOT NULL DEFAULT false
@@ -60,6 +61,7 @@ CREATE UNLOGGED TABLE ref_next.stage_osm_places (
   category  text NOT NULL,              -- e.g. amenity=restaurant
   wikidata  text,
   names     jsonb,                      -- name:<lang>, alt_name, official_name, …
+  opening_hours text,                   -- the opening_hours tag, as mapped
   geom      geometry(Point, 4326) NOT NULL
 );
 

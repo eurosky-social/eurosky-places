@@ -14,6 +14,9 @@ local places = osm2pgsql.define_table({
         -- The tag that made it a place, e.g. "amenity=restaurant".
         { column = 'category', type = 'text', not_null = true },
         { column = 'wikidata', type = 'text' },
+        -- The opening_hours tag as mapped (OpenStreetMap's own syntax), for clients that
+        -- warn people before a place that may be closed.
+        { column = 'opening_hours', type = 'text' },
         -- Other names: name:<lang>, alt_name, official_name, short_name, int_name.
         { column = 'names', type = 'jsonb' },
         { column = 'geom', type = 'point', projection = 4326, not_null = true },
@@ -109,6 +112,15 @@ local function wikidata(tags)
     return nil
 end
 
+-- OpenStreetMap caps tag values at 255 characters; anything else is not a real value.
+local function opening_hours(tags)
+    local v = tags.opening_hours
+    if v == nil then return nil end
+    v = v:match('^%s*(.-)%s*$')
+    if v == '' or #v > 255 then return nil end
+    return v
+end
+
 -- Never places, whatever else they are tagged with. Stolpersteine, the brass stones for
 -- individual victims of Nazism, are mapped as historic=memorial and named after the
 -- person (~9,000 in Berlin alone): not somewhere to check in, and they would bury every
@@ -126,6 +138,7 @@ local function add_place(object, geom)
         name = tags.name,
         category = kind,
         wikidata = wikidata(tags),
+        opening_hours = opening_hours(tags),
         names = other_names(tags),
         geom = geom,
     })
