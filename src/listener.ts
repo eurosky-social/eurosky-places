@@ -1,16 +1,20 @@
-// The check-in listener: place pins (social.eurosky.place.pin, docs/place-pin.md) as they
-// are published anywhere on the network, from Jetstream into the check-in counts
-// (live.checkins). A pin that names a place by its ATGeo URN counts for that place; an
-// edited pin counts where it points now, or no longer once it names no place; a deleted pin
-// stops counting. It runs as its own process (`npm run listen`) and keeps its position in
-// the stream in meta.listener_cursors, so a restart, or an outage shorter than Jetstream's
-// replay window, loses nothing: what arrives twice is recorded once (check-ins are keyed by
-// the record's URI).
+// The check-in listener: place pins as they are published anywhere on the network, from
+// Jetstream into the check-in counts (live.checkins). Pins are community.lexicon.location.pin
+// records, and social.eurosky.place.pin ones from the draft that became that lexicon
+// (docs/place-pin.md), which older app versions still write and older pins stay in. The
+// fields read here are the same in both. A pin that names a place by its ATGeo URN counts
+// for that place; an edited pin counts where it points now, or no longer once it names no
+// place; a deleted pin stops counting. It runs as its own process (`npm run listen`) and
+// keeps its position in the stream in meta.listener_cursors, so a restart, or an outage
+// shorter than Jetstream's replay window, loses nothing: what arrives twice is recorded
+// once (check-ins are keyed by the record's URI, which names its collection).
 import { loadConfig } from "./config.ts";
 import { createPool, type Pool } from "./db.ts";
 import { recordCheckins, type CheckinEvent } from "./live.ts";
 
-export const PIN_COLLECTION = "social.eurosky.place.pin";
+export const PIN_COLLECTION = "community.lexicon.location.pin";
+export const LEGACY_PIN_COLLECTION = "social.eurosky.place.pin";
+export const PIN_COLLECTIONS: readonly string[] = [PIN_COLLECTION, LEGACY_PIN_COLLECTION];
 
 const URN = /^urn:atgeo:[^:]+:[^:]+:.+$/;
 const DID = /^did:[a-z]+:[A-Za-z0-9._:%-]{1,2000}$/;
@@ -63,11 +67,12 @@ function pinCheckin(uri: string, record: unknown): CheckinEvent | null {
 // One Jetstream message as a check-in event: a create, a delete, or null for anything we
 // do not count (another collection, account and identity events, an unusable record).
 export function toCheckin(event: JetstreamEvent): CheckinEvent | null {
-  if (event.kind !== "commit" || !event.commit || event.commit.collection !== PIN_COLLECTION) return null;
+  if (event.kind !== "commit" || !event.commit) return null;
   const { did } = event;
-  const { rkey, operation } = event.commit;
+  const { collection, rkey, operation } = event.commit;
+  if (typeof collection !== "string" || !PIN_COLLECTIONS.includes(collection)) return null;
   if (typeof did !== "string" || !DID.test(did) || typeof rkey !== "string" || !RKEY.test(rkey)) return null;
-  const uri = `at://${did}/${PIN_COLLECTION}/${rkey}`;
+  const uri = `at://${did}/${collection}/${rkey}`;
   switch (operation as Operation) {
     case "delete":
       return { uri, action: "delete" };
@@ -81,19 +86,23 @@ export function toCheckin(event: JetstreamEvent): CheckinEvent | null {
   }
 }
 
-export async function readCursor(pool: Pool, collection = PIN_COLLECTION): Promise<number | undefined> {
-  const { rows } = await pool.query<{ time_us: string }>(
-    "SELECT time_us FROM meta.listener_cursors WHERE collection = $1",
-    [collection],
+// One connection follows every pin collection, so its position in the stream is stored for
+// each of them, and a connection starts from the earliest stored. A collection without a
+// row yet (one just added) starts where the others are, rather than from now or never.
+export async function readCursor(pool: Pool, collections = PIN_COLLECTIONS): Promise<number | undefined> {
+  const { rows } = await pool.query<{ time_us: string | null }>(
+    "SELECT min(time_us) AS time_us FROM meta.listener_cursors WHERE collection = ANY($1)",
+    [[...collections]],
   );
-  return rows[0] ? Number(rows[0].time_us) : undefined;
+  const timeUs = rows[0]?.time_us;
+  return timeUs == null ? undefined : Number(timeUs);
 }
 
-async function saveCursor(pool: Pool, timeUs: number, collection = PIN_COLLECTION): Promise<void> {
+async function saveCursor(pool: Pool, timeUs: number, collections = PIN_COLLECTIONS): Promise<void> {
   await pool.query(
-    `INSERT INTO meta.listener_cursors (collection, time_us) VALUES ($1, $2)
+    `INSERT INTO meta.listener_cursors (collection, time_us) SELECT unnest($1::text[]), $2
      ON CONFLICT (collection) DO UPDATE SET time_us = GREATEST(meta.listener_cursors.time_us, excluded.time_us), updated_at = now()`,
-    [collection, timeUs],
+    [[...collections], timeUs],
   );
 }
 
@@ -172,7 +181,8 @@ export class CheckinSink {
 
 export function subscribeUrl(base: string, cursor: number | undefined): string {
   const url = new URL(base);
-  url.searchParams.set("wantedCollections", PIN_COLLECTION);
+  url.searchParams.delete("wantedCollections");
+  for (const collection of PIN_COLLECTIONS) url.searchParams.append("wantedCollections", collection);
   if (cursor !== undefined) url.searchParams.set("cursor", String(cursor));
   return url.toString();
 }
@@ -227,7 +237,7 @@ if (import.meta.main) {
   const controller = new AbortController();
   for (const signal of ["SIGINT", "SIGTERM"] as const) process.once(signal, () => controller.abort());
   const log: Log = (message) => console.log(`${new Date().toISOString()} ${message}`);
-  log(`following ${PIN_COLLECTION} on ${config.jetstreamUrl}`);
+  log(`following ${PIN_COLLECTIONS.join(" and ")} on ${config.jetstreamUrl}`);
   await run(pool, config.jetstreamUrl, log, controller.signal);
   await pool.end();
 }

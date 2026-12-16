@@ -1,8 +1,10 @@
 import assert from "node:assert/strict";
 import { after, before, beforeEach, test } from "node:test";
+import { jsonToLex } from "@atproto/lexicon";
 import type { Pool } from "../src/db.ts";
-import { CheckinSink, PIN_COLLECTION, readCursor, subscribeUrl, toCheckin } from "../src/listener.ts";
+import { CheckinSink, LEGACY_PIN_COLLECTION, PIN_COLLECTION, readCursor, subscribeUrl, toCheckin } from "../src/listener.ts";
 import { freshDatabase } from "./helpers/db.ts";
+import { lexicons } from "./helpers/lexicons.ts";
 
 let pool: Pool;
 
@@ -21,28 +23,50 @@ after(async () => {
 const DID = "did:plc:abc123";
 const PLACE = "urn:atgeo:foursquare.com:place:4ae774f1f964a5207dab21e3";
 
-// A pin as the docs/place-pin.md examples publish it.
+const LOCATIONS = [{ $type: "community.lexicon.location.geo", latitude: "52.48676", longitude: "13.42456" }];
+
+// A pin as the apps publish it (community.lexicon.location.pin).
 // null: a pin whose place has no ID (a street, say).
 const pin = (origin: string | null = PLACE) => ({
   $type: PIN_COLLECTION,
+  createdAt: "2026-10-20T12:00:00.000Z",
+  place: {
+    ...(origin ? { origin } : {}),
+    level: "community.lexicon.location.place#venue",
+    name: "McDonald's",
+    category: "community.lexicon.location.place#foodDrink",
+    locations: LOCATIONS,
+  },
+});
+
+// The same pin in the draft it grew out of (social.eurosky.place.pin), as older app
+// versions publish it and the docs/place-pin.md examples show it: the level on the record,
+// plain words for the values.
+const legacyPin = (origin: string | null = PLACE) => ({
+  $type: LEGACY_PIN_COLLECTION,
   level: "venue",
   createdAt: "2026-10-20T12:00:00.000Z",
   place: {
     ...(origin ? { origin } : {}),
     name: "McDonald's",
     category: "food_drink",
-    locations: [{ $type: "community.lexicon.location.geo", latitude: "52.48676", longitude: "13.42456" }],
+    locations: LOCATIONS,
   },
 });
 
-const commit = (operation: string, rkey: string, record?: unknown, timeUs = 1_760_000_000_000_000) => ({
+const commit = (operation: string, rkey: string, record?: unknown, timeUs = 1_760_000_000_000_000, collection = PIN_COLLECTION) => ({
   did: DID,
   time_us: timeUs,
   kind: "commit",
-  commit: { rev: "3l3", operation, collection: PIN_COLLECTION, rkey, ...(record ? { record, cid: "bafy" } : {}) },
+  commit: { rev: "3l3", operation, collection, rkey, ...(record ? { record, cid: "bafy" } : {}) },
 });
 
-const uri = (rkey: string) => `at://${DID}/${PIN_COLLECTION}/${rkey}`;
+const uri = (rkey: string, collection = PIN_COLLECTION) => `at://${DID}/${collection}/${rkey}`;
+
+async function cursors() {
+  const { rows } = await pool.query("SELECT collection, time_us FROM meta.listener_cursors ORDER BY collection");
+  return rows.map((r) => [r.collection as string, Number(r.time_us)]);
+}
 
 async function rows() {
   const { rows } = await pool.query("SELECT uri, place_key, created_at FROM live.checkins ORDER BY uri");
@@ -65,6 +89,34 @@ test("a pin becomes a check-in for its place, with the place as published", () =
     lng: 13.42456,
   });
   assert.deepEqual(toCheckin(commit("delete", "3k2a")), { uri: uri("3k2a"), action: "delete" });
+});
+
+test("the test pins are valid records of their lexicons", async () => {
+  const lex = await lexicons();
+  for (const origin of [PLACE, null]) {
+    lex.assertValidRecord(PIN_COLLECTION, jsonToLex(pin(origin)));
+    lex.assertValidRecord(LEGACY_PIN_COLLECTION, jsonToLex(legacyPin(origin)));
+  }
+});
+
+test("a pin in the draft lexicon counts the same, under its own URI", () => {
+  assert.deepEqual(toCheckin(commit("create", "3k2a", legacyPin(), 1, LEGACY_PIN_COLLECTION)), {
+    uri: uri("3k2a", LEGACY_PIN_COLLECTION),
+    action: "create",
+    place: PLACE,
+    createdAt: "2026-10-20T12:00:00.000Z",
+    name: "McDonald's",
+    lat: 52.48676,
+    lng: 13.42456,
+  });
+  assert.deepEqual(toCheckin(commit("delete", "3k2a", undefined, 1, LEGACY_PIN_COLLECTION)), {
+    uri: uri("3k2a", LEGACY_PIN_COLLECTION),
+    action: "delete",
+  });
+  assert.deepEqual(toCheckin(commit("update", "3k2a", legacyPin(null), 1, LEGACY_PIN_COLLECTION)), {
+    uri: uri("3k2a", LEGACY_PIN_COLLECTION),
+    action: "delete",
+  });
 });
 
 test("what is not a countable pin is left alone", () => {
@@ -100,6 +152,54 @@ test("the sink records check-ins and deletions and remembers where it got to", a
   assert.equal(await readCursor(pool), 300);
   assert.deepEqual(s.totals, { created: 2, deleted: 1 });
   assert.deepEqual(errors, []);
+});
+
+test("pins in both lexicons are counted apart: deleting one leaves the other", async () => {
+  const { sink: s, errors } = sink();
+  s.push(JSON.stringify(commit("create", "a", pin(), 100)));
+  s.push(JSON.stringify(commit("create", "a", legacyPin(), 200, LEGACY_PIN_COLLECTION)));
+  await s.flush();
+  assert.deepEqual((await rows()).map((r) => r.uri), [uri("a"), uri("a", LEGACY_PIN_COLLECTION)]);
+
+  s.push(JSON.stringify(commit("delete", "a", undefined, 300, LEGACY_PIN_COLLECTION)));
+  await s.flush();
+  assert.deepEqual((await rows()).map((r) => r.uri), [uri("a")]);
+  assert.deepEqual(errors, []);
+});
+
+test("the position in the stream is kept for both collections", async () => {
+  const { sink: s } = sink();
+  s.push(JSON.stringify(commit("create", "a", pin(), 100)));
+  await s.flush();
+  assert.deepEqual(await cursors(), [
+    [PIN_COLLECTION, 100],
+    [LEGACY_PIN_COLLECTION, 100],
+  ]);
+});
+
+test("a listener that followed only the draft lexicon carries on from where it stopped", async () => {
+  // As the listener left it before it followed community.lexicon.location.pin.
+  await pool.query("INSERT INTO meta.listener_cursors (collection, time_us) VALUES ($1, 700)", [LEGACY_PIN_COLLECTION]);
+  assert.equal(await readCursor(pool), 700);
+
+  const { sink: s } = sink();
+  s.push(JSON.stringify(commit("create", "a", pin(), 800)));
+  await s.flush();
+  assert.deepEqual(await cursors(), [
+    [PIN_COLLECTION, 800],
+    [LEGACY_PIN_COLLECTION, 800],
+  ]);
+  assert.equal(await readCursor(pool), 800);
+});
+
+test("a connection starts from the earliest position stored for the collections it follows", async () => {
+  await pool.query("INSERT INTO meta.listener_cursors (collection, time_us) VALUES ($1, 900), ($2, 700)", [
+    PIN_COLLECTION,
+    LEGACY_PIN_COLLECTION,
+  ]);
+  assert.equal(await readCursor(pool), 700);
+  assert.equal(await readCursor(pool, [PIN_COLLECTION]), 900);
+  assert.equal(await readCursor(pool, ["app.bsky.feed.post"]), undefined);
 });
 
 test("within one batch the last word on a record wins", async () => {
@@ -154,8 +254,9 @@ test("a failed write is reported once and stops the sink, so the connection star
   assert.equal(errors.length, 1);
 });
 
-test("it subscribes to pins only, from where it left off", () => {
+test("it subscribes to pins in both lexicons only, from where it left off", () => {
   const base = "wss://jetstream1.eurosky.network/subscribe";
-  assert.equal(subscribeUrl(base, undefined), `${base}?wantedCollections=${PIN_COLLECTION}`);
-  assert.equal(subscribeUrl(base, 1_760_000_000_000_000), `${base}?wantedCollections=${PIN_COLLECTION}&cursor=1760000000000000`);
+  const wanted = `wantedCollections=${PIN_COLLECTION}&wantedCollections=${LEGACY_PIN_COLLECTION}`;
+  assert.equal(subscribeUrl(base, undefined), `${base}?${wanted}`);
+  assert.equal(subscribeUrl(base, 1_760_000_000_000_000), `${base}?${wanted}&cursor=1760000000000000`);
 });

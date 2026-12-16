@@ -1,9 +1,18 @@
 # Place pins: check-ins, and where photos and videos were taken, on atproto (draft)
 
-Status: draft for discussion with the ATGeo working group. The record is not published yet;
-its name, `social.eurosky.place.pin`, can still change, and we would happily see it become
-`org.atgeo.checkin` or a lexicon.community record instead. Schema:
-[lexicons/social/eurosky/place/pin.json](../lexicons/social/eurosky/place/pin.json).
+Status: superseded. This draft became lexicon.community's `community.lexicon.location.pin`,
+with the place as `community.lexicon.location.place`
+([PR #21](https://tangled.org/lexicon.community/lexicons/pulls/21)), and apps are moving
+over to it. What changed on the way:
+
+- `level` moved into the place, and is optional there: a place without one is a venue.
+- `level`, `category` and the new `kind` (gallery, museum, cinema and the like) take tokens
+  such as `community.lexicon.location.place#foodDrink` instead of plain words.
+- The record key is any key, not only a TID.
+
+This page stays as the record of the draft, `social.eurosky.place.pin`, because older app
+versions still write it and older pins stay in it; this service counts pins of both. Its
+schema: [lexicons/social/eurosky/place/pin.json](../lexicons/social/eurosky/place/pin.json).
 
 ## Summary
 
@@ -168,6 +177,9 @@ attributes and the sources' licence terms into every record.
   but apps should make the choice obvious.
 
 ## Open questions for the working group
+
+As asked before the lexicon.community record: it settled the first question, and its shared
+category tokens the fifth.
 
 1. **Home:** keep this under `social.eurosky.place.pin`, or move it to `org.atgeo.checkin`
    or a lexicon.community record (we would rather converge than add another).

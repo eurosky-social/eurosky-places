@@ -260,10 +260,11 @@ footer p { margin: 0; }
   </section>
 
   <section class="ep" id="records">
-    <h2>records <span class="badge badge--draft"><span class="dot"></span>draft</span></h2>
-    <p>Once someone has picked a place, the app writes it next to the post. We propose one small record for check-ins and for where photos and videos were taken, <code>social.eurosky.place.pin</code>: the place's URN plus the part of the place readers need to show it, put it on a map and group posts by it, at the precision the author chose, never the device's position. It is a draft for the ATGeo working group, and its name can still change.</p>
+    <h2>records <span class="badge"><span class="dot"></span>accepted</span></h2>
+    <p>Once someone has picked a place, the app writes it next to the post as one small record for check-ins and for where photos and videos were taken, <code>community.lexicon.location.pin</code>: the place's URN plus the part of the place readers need to show it, put it on a map and group posts by it, at the precision the author chose, never the device's position. We drafted it as <code>social.eurosky.place.pin</code> with the ATGeo working group; lexicon.community accepted it, and apps are moving over to it. Pins written in the draft still count.</p>
     <ul>
-      <li><a href="https://github.com/eurosky-social/eurosky-places/blob/main/docs/place-pin.md">The proposal</a>, with the <a href="https://github.com/eurosky-social/eurosky-places/blob/main/lexicons/social/eurosky/place/pin.json">lexicon</a> and examples</li>
+      <li><a href="https://tangled.org/lexicon.community/lexicons/pulls/21">The lexicon</a>, <code>community.lexicon.location.pin</code> with <code>community.lexicon.location.place</code>, at lexicon.community</li>
+      <li><a href="https://github.com/eurosky-social/eurosky-places/blob/main/docs/place-pin.md">The original proposal</a>, with the draft's <a href="https://github.com/eurosky-social/eurosky-places/blob/main/lexicons/social/eurosky/place/pin.json">lexicon</a> and examples</li>
       <li><a href="https://discourse.atmosphere.community/t/check-ins-and-photo-locations-a-draft-place-pin-record-a-new-eurosky-place-service/1363">The discussion</a> on the atmosphere community forum</li>
     </ul>
     <h3>// demo: places that know their account</h3>
@@ -316,7 +317,7 @@ footer p { margin: 0; }
       <li><span class="what">org.atgeo.getPlace</span><span class="badge"><span class="dot"></span>live</span></li>
       <li><span class="what">monthly worldwide refresh</span><span class="badge"><span class="dot"></span>live</span></li>
       <li><span class="what">Berlin storefronts demo</span><span class="badge"><span class="dot"></span>live</span></li>
-      <li><span class="what">place-pin record</span><span class="badge badge--draft"><span class="dot"></span>draft</span></li>
+      <li><span class="what">place-pin record (community.lexicon.location.pin)</span><span class="badge"><span class="dot"></span>accepted</span></li>
       <li><span class="what">check-in counts from published pins</span><span class="badge"><span class="dot"></span>live</span></li>
       <li><span class="what">places claimed by their owners</span><span class="badge badge--planned"><span class="dot"></span>planned</span></li>
       <li><span class="what">limits per client</span><span class="badge"><span class="dot"></span>live</span></li>

@@ -25,7 +25,7 @@ role `places`).
 | Check-in counts, popularity, overrides | EUR-483 | done (`/internal/*`) |
 | Worldwide benchmark on a temporary server | EUR-484 | dropped: measured on the production host instead |
 | Host and monthly job (eurosky-infra) | EUR-485 | done |
-| Shared formats with ATGeo | EUR-486 | done: `org.atgeo.getPlace`; check-in record drafted ([docs/place-pin.md](docs/place-pin.md)), in discussion |
+| Shared formats with ATGeo | EUR-486 | done: `org.atgeo.getPlace`; the check-in record drafted here ([docs/place-pin.md](docs/place-pin.md)) is now lexicon.community's `community.lexicon.location.pin` ([PR #21](https://tangled.org/lexicon.community/lexicons/pulls/21)) |
 | Check-in listener: published pins counted | — | done (`npm run listen`) |
 | Limits per client, query time limit | — | done |
 
@@ -271,17 +271,20 @@ connections only, never to the data load.
 ## Check-in listener
 
 `npm run listen` follows Jetstream (`JETSTREAM_URL`, default Eurosky's
-`wss://jetstream1.eurosky.network/subscribe`) for place pins, `social.eurosky.place.pin`
-([docs/place-pin.md](docs/place-pin.md)), from any app, and writes them into the check-in
-counts directly ([src/listener.ts](src/listener.ts)):
+`wss://jetstream1.eurosky.network/subscribe`) for place pins from any app, and writes them
+into the check-in counts directly ([src/listener.ts](src/listener.ts)). Pins are
+`community.lexicon.location.pin` records, and `social.eurosky.place.pin` ones from the draft
+that became that lexicon ([docs/place-pin.md](docs/place-pin.md)), which older app versions
+still write and older pins stay in; the fields it reads are the same in both:
 
 - a pin whose place has an ATGeo URN (`place.origin`) counts for that place, with the name
   and point it was published with, which also covers places not in our data;
 - an edited pin counts where it points now, and no longer once it names no place; a deleted
   pin stops counting;
-- it stores its position in the stream (`meta.listener_cursors`) after every write and
-  resumes there, so a restart or an outage shorter than Jetstream's replay window loses
-  nothing; what arrives twice is recorded once (check-ins are keyed by the record's URI).
+- it stores its position in the stream (`meta.listener_cursors`, one row per collection,
+  written together) after every write and resumes from the earliest, so a restart or an
+  outage shorter than Jetstream's replay window loses nothing; what arrives twice is
+  recorded once (check-ins are keyed by the record's URI).
 
 ## Internal routes: `/internal/*`
 
