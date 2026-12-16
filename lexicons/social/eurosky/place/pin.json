@@ -1,7 +1,7 @@
 {
   "lexicon": 1,
   "id": "social.eurosky.place.pin",
-  "description": "A place pinned to a post or to some of its media (photos, videos), or a check-in on its own. Draft: see docs/place-pin.md in github.com/eurosky-social/eurosky-places.",
+  "description": "A place pinned to a post or to some of its media (photos, videos), or a check-in on its own. Superseded by community.lexicon.location.pin (lexicon.community); kept for the pins written with it, which readers still accept. See docs/place-pin.md in github.com/eurosky-social/eurosky-places.",
   "defs": {
     "main": {
       "type": "record",
